@@ -1,0 +1,36 @@
+{
+  "name": "jimeng-generator",
+  "version": "1.0.0",
+  "description": "TypeScript project using Playwright to generate images on jimeng",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node18 --format=cjs --outfile=dist/index.js --external:playwright --external:express",
+    "build:watch": "esbuild src/index.ts --bundle --platform=node --target=node18 --format=cjs --outfile=dist/index.js --external:playwright --external:express --watch",
+    "build:cli": "esbuild src/index.ts --bundle --platform=node --target=node18 --format=cjs --outfile=dist/cli.js --external:playwright",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "dev:cli": "ts-node src/index.ts",
+    "playwright:install": "playwright install"
+  },
+  "keywords": [
+    "playwright",
+    "image-generation",
+    "jimeng"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.10.0",
+    "@typescript-eslint/eslint-plugin": "^6.13.0",
+    "@typescript-eslint/parser": "^6.13.0",
+    "esbuild": "^0.19.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3"
+  },
+  "dependencies": {
+    "chalk": "^5.6.2",
+    "express": "^4.18.2",
+    "playwright": "^1.40.0"
+  }
+}

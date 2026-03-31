@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+.env
+.DS_Store
+playwright-report/
+test-results/
+*.png
+*.jpg
+*.jpeg
+*.gif
+cookies.json
+bundle.js
+cache/
