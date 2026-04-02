@@ -1,14 +1,17 @@
 [
-  {
-    "status": "pending",
-    "image_content": "赛博朋克未来城市，霓虹雨夜，街角机械猫",
-    "image_number": 12,
-    "image_ratio": "3:4",
-    "image_resolution": "2k"
-  },
-  {
-    "status": "pending",
-    "image_content": "春日樱花公园，少女撑伞，胶片风格",
-    "image_number": 8
-  }
+	{
+		"status": "pending",
+		"image_content": "复古手绘动漫风格，搞怪的猫咪，使用猫化妆，猫带眼镜等拟人场景，展现80年代的场景和生活方式",
+		"image_number": 12
+	},
+	{
+		"status": "pending",
+		"image_content": "手绘动漫风格，柔和色彩，高质量动画艺术，主打治愈",
+		"image_number": 12
+	},
+	{
+		"status": "pending",
+		"image_content": "龙猫风格的可爱猫咪，在经典龙猫电影场景中玩耍嬉戏。包括森林魔法树洞、阳光草地、雨中奔跑等场景。日系治愈风格，柔和色彩，高质量动画艺术",
+		"image_number": 12
+	}
 ]

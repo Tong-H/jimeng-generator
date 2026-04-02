@@ -2,11 +2,15 @@ import { chromium, Browser, Page } from "playwright"
 import path, { join, dirname } from "path"
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs"
 import { getProjectCacheDirectory } from "./helpers/utils"
+
+export type generatePhase = "prompting" | "generating" | "downloading" | "idle" // the current phase of image generation
+
 interface ImageGenerationOptions {
-	content: string
+	prompt: string
 	model_name?: string
 	ratio?: string
 	resolution?: string
+	callback?: (path?: string, phase?:  generatePhase) => void
 }
 
 const home = "https://jimeng.jianying.com/ai-tool/home"
@@ -21,7 +25,7 @@ class JimengImageGenerator {
 	public _isLogin: boolean | null = null
 	public generating: boolean = false
 	public generateId: string | null = null
-	public imageCount: number | null = null
+	public imageCount: number[] | null = null
 	public pollingInterval: NodeJS.Timeout | undefined = undefined
 	public headless: boolean | null = null
 	public commonConfig: {
@@ -76,7 +80,7 @@ class JimengImageGenerator {
 		await this.loadCookies()
 
 		try {
-			await this.page!.goto(home)
+			await this.page!.goto(home, { waitUntil: "domcontentloaded", timeout: 30000 })
 		} catch (error) {
 			console.log(error)
 		}
@@ -104,14 +108,16 @@ class JimengImageGenerator {
 					if (this._isLogin) {
 						console.log("✅ login check: success")
 						this.saveCookies()
-						if (headless !== this.headless) {
+						if (headless !== this.headless && !isJumpout) {
 							isJumpout = true
+							await this.close()
 							this.initialize({ headless: this.headless === true ? true : false })
 						}
 					} else {
 						console.warn(`❌ login check: ${json.errmsg}`)
 						if (headless && !isJumpout) {
 							isJumpout = true
+							await this.close()
 							this.initialize({ headless: false })
 						}
 					}
@@ -137,8 +143,7 @@ class JimengImageGenerator {
 					if (!json.data[this.generateId!] || !this.generateId) {
 						return
 					}
-					console.log(`progress: ${json.data[this.generateId].finished_image_count} / ${json.data[this.generateId].total_image_count}`)
-					this.imageCount = json.data[this.generateId].total_image_count
+					this.imageCount = [json.data[this.generateId].finished_image_count, json.data[this.generateId].total_image_count]
 				} catch (error) {
 					console.log(`Error parsing request payload: ${error}`)
 				}
@@ -173,17 +178,31 @@ class JimengImageGenerator {
 	async generateImage(options: ImageGenerationOptions): Promise<string[] | string> {
 		if (!this.page) throw new Error("Page not initialized. Call initialize() first.")
 
-		await this.page.goto(generate)
-		await this.page.waitForLoadState("networkidle")
+		try {
+			await this.page.goto(generate, { waitUntil: "domcontentloaded", timeout: 30000 })
+		} catch (error) {
+			console.log("Navigation warning:", error)
+		}
+		
+		try {
+			await this.page.waitForLoadState("networkidle", { timeout: 15000 })
+		} catch (error) {
+			console.log("Network idle timeout, continuing anyway...")
+		}
 
 		const allDialogs = await this.page.getByRole("dialog").all()
 		console.log(`Found ${allDialogs.length} dialogs`)
 		for (const dialog of allDialogs) {
-			await dialog.locator('div[class^="close-icon-wrapper"]').click()
+			try {
+				await dialog.locator('div[class^="close-icon-wrapper"]').click()
+			} catch (e) {
+				console.log("Could not close dialog")
+			}
 		}
 
-		const { content, model_name, ratio, resolution } = options
+		const { prompt, model_name, ratio, resolution, callback } = options
 		const textboxes = await this.page.getByRole("textbox").all()
+		callback && callback(undefined, "prompting")
 
 		// Find the textbox with contenteditable="true"
 		let editableTextbox = null
@@ -212,9 +231,10 @@ class JimengImageGenerator {
 			console.log("step 3: model set")
 		}
 		if (ratio || resolution) {
-			await toolbar.getByText("智能比例").hover()
+			const ratio_item = await toolbar.getByText("智能比例") || await toolbar.getByText("高清 2k") || await toolbar.getByText("超清 4k")
+			await ratio_item?.hover()
 			console.log("step 1: ratio hover")
-			await toolbar.getByText("智能比例").click()
+			await ratio_item.click()
 			console.log("step 2: ratio select")
 			const ratio_popup = await this.page.locator('div[class*="lv-popover-content"]')
 
@@ -230,32 +250,40 @@ class JimengImageGenerator {
 			}
 		}
 
-		console.log(`content: ${content.substring(0, 50)}...`)
+		console.log(`prompt: ${prompt.substring(0, 50)}...`)
 		await editableTextbox.click()
 		console.log(`step 1: textbox click`)
-		await this.page.keyboard.type(content)
-		console.log(`step 2: type content`)
+		await this.page.keyboard.type(prompt)
+		console.log(`step 2: type prompt`)
 		await this.page.keyboard.press("Enter")
 		console.log(`step 3: submit`)
 		this.generating = true
 		this.imageCount = null
 		this.generateId = null
-		const result = await this.polling(downloadsPath)
+		const result = await this.polling(downloadsPath, callback)
 		console.log(`result: ${result}`)
 		if (typeof result === "string") {
 			return result
 		}
 		return result
 	}
-	polling(_downloadsPath: string): Promise<string[] | string> {
+	polling(_downloadsPath: string, callback?: (path?: string, status?:  generatePhase) => void): Promise<string[] | string> {
 		return new Promise<string[] | string>(async (resolve) => {
 			clearTimeout(this.pollingInterval)
+			callback && callback(undefined, "generating")
 			const date = new Date().toLocaleString("zh").replace(/\/|:| /g, "")
 			const finalPath: string[] = []
 			let generateIdCheck = 0
 			let retryDownload = 0,
 				maxRetryDownload = 5
+			let pollingCount = 0
+			const maxPollingTime = 100  // 最多轮询 100 次，约 5 分钟（5秒间隔）
 			const interval = () => {
+				pollingCount++
+				if (pollingCount > maxPollingTime) {
+					resolve("Polling timeout after 25 minutes, generation may have failed")
+					return
+				}
 				this.pollingInterval = setTimeout(async () => {
 					generateIdCheck++
 					if (generateIdCheck === 3 && !this.generateId) {
@@ -278,17 +306,30 @@ class JimengImageGenerator {
 						return
 					}
 					if (this.imageCount === null) {
-						// console.log("waiting ...")
+						console.log(`polling... (${pollingCount}/${maxPollingTime})`)
 						interval()
 						return
 					}
+
+					await container.scrollIntoViewIfNeeded()
+
+					if (this.imageCount[0] < this.imageCount[1]) {
+						console.log(`${this.imageCount[0]} / ${this.imageCount[1]} images generated (${pollingCount}/${maxPollingTime})`)
+						interval()
+						return
+					}
+
+					const operations = await container.locator('div[class*="operations-"]').first()
+					const childCount = await operations.locator('>*').count()
+					if (childCount === 0) {
+						console.log(`${this.imageCount[0]} / ${this.imageCount[1]} images generated , waiting for download`)
+						interval()
+						return
+					}
+
 					const count = await container.locator('div[class*="image-record-item"]').count()
-					if (count !== this.imageCount) {
-						// console.log(`${count} / ${this.imageCount} images generated, waiting ...`)
-						interval()
-						return
-					}
-					console.log(`${count} images generated`)
+					callback && callback(undefined, "downloading")
+
 					try {
 						for (let i = finalPath.length; i < count; i++) {
 							console.log(`downloading image, ${i + 1} / ${count}`)
@@ -299,13 +340,15 @@ class JimengImageGenerator {
 							console.log("step 2: options find")
 							const download = await options.locator('span[class*="action-button"]') // download button is the first button in the top options
 							console.log("step 3: download find")
-							const downloadEventPromise = this.page.waitForEvent("download", { timeout: 60000 })
+							const downloadEventPromise = this.page!.waitForEvent("download", { timeout: 10000 })
+							await download.nth(0).hover()
 							await download.nth(0).click({ force: true, trial: false })
 							console.log("step 4: download click")
 							const downloadEvent = await downloadEventPromise
 							const imagePath = path.join(_downloadsPath, `${date}-${i}.png`)
 							await downloadEvent.saveAs(imagePath)
 							finalPath.push(imagePath)
+							callback && callback(imagePath)
 							console.log(`step 5: download saved, index: ${i}, path: ${imagePath}`)
 						}
 						if (finalPath.length === count) {

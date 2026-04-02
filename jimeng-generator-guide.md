@@ -8,7 +8,7 @@ You have access to a local Image Generation API that uses Playwright to automate
 **Starting the Server**
 If the server is not already running, you can start it by executing the following command in the project root (`/Users/tonghaiqin/projects/imageGeneration`):
 ```bash
-npm run dev
+npm run start
 ```
 The server runs on `http://localhost:3009` by default.
 
@@ -67,13 +67,13 @@ Use this endpoint to submit a text prompt for image generation. It will return t
 - **Request Body:**
   ```json
   {
-    "content": "A futuristic city skyline at sunset, cyberpunk style, highly detailed",
+    "prompt": "A futuristic city skyline at sunset, cyberpunk style, highly detailed",
     "model_name": "图片 5.0",
     "ratio": "16:9",
     "resolution": "2k"
   }
   ```
-  - `content` (required): The text prompt for the image.
+  - `prompt` (required): The text prompt for the image.
   - `model_name` (optional): Selects a specific model from the dropdown.
   - `ratio` (optional): Selects the aspect ratio (e.g., "16:9", "1:1", "3:4").
   - `resolution` (optional): Selects the resolution (e.g., "2K", "4K").
@@ -87,7 +87,7 @@ Use this endpoint to submit a text prompt for image generation. It will return t
   ```
 - **Response (Errors):**
   - `401 Unauthorized`: If the user is not logged in.
-  - `400 Bad Request`: If the `content` field is missing or generation fails.
+  - `400 Bad Request`: If the `prompt` field is missing or generation fails.
   - `503 Service Unavailable`: If the Playwright browser hasn't initialized yet.
 
 ---
@@ -96,6 +96,6 @@ Use this endpoint to submit a text prompt for image generation. It will return t
 When a user asks you to generate an image:
 1. First, make a `GET` request to `http://localhost:3009/status` to ensure the system is ready and logged in.
 2. If `login` is `false`, instruct the user to look at the opened browser window and log in manually, then wait for them to confirm.
-3. Once logged in, make a `POST` request to `http://localhost:3009/generate` passing the user's desired image description in the `content` field. You can also optionally pass `model_name`, `ratio`, and `resolution` if specified.
-4. Wait for the response. Be patient, as it takes time to generate and download all 4 images.
+3. Once logged in, make a `POST` request to `http://localhost:3009/generate` passing the user's desired image description in the `prompt` field. You can also optionally pass `model_name`, `ratio`, and `resolution` if specified.
+4. Wait for the response. Be patient, as it takes time to generate and download all images. check cache/download folder to get know the actual download progress
 5. Once successful, parse the `imagePath` string (which will contain four comma-separated paths) and present the locations of the 4 generated images to the user.

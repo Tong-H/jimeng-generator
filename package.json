@@ -1,5 +1,5 @@
 {
-  "name": "jimeng-generator",
+  "name": "image-generation",
   "version": "1.0.0",
   "description": "TypeScript project using Playwright to generate images on jimeng",
   "main": "dist/index.js",
@@ -25,11 +25,10 @@
     "@typescript-eslint/eslint-plugin": "^6.13.0",
     "@typescript-eslint/parser": "^6.13.0",
     "esbuild": "^0.19.0",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "ts-node": "^10.9.2"
   },
   "dependencies": {
-    "chalk": "^5.6.2",
     "express": "^4.18.2",
     "playwright": "^1.40.0"
   }

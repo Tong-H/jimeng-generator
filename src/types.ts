@@ -3,7 +3,7 @@
  */
 
 export interface ImageGenerationConfig {
-  content: string;
+  prompt: string;
   outputPath?: string;
   waitTime?: number;
   headless?: boolean;

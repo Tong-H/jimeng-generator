@@ -1,5 +1,5 @@
 import express, { Request, Response } from "express"
-import { JimengImageGenerator, ImageGenerationOptions } from "./app"
+import { JimengImageGenerator, ImageGenerationOptions, generatePhase } from "./app"
 
 const app = express()
 const PORT = process.env.PORT || 3009
@@ -22,7 +22,7 @@ let isInitialized = false
 async function initializeGenerator() {
 	if (!isInitialized) {
 		try {
-			await generator.initialize({ headless: true })
+			await generator.initialize({ headless: false })
 			isInitialized = true
 			console.log("Generator initialized successfully")
 		} catch (error: any) {
@@ -73,6 +73,20 @@ app.get("/commonConfig", async (req: Request, res: Response) => {
 		})
 	}
 })
+let task: {
+	phase: generatePhase
+	progress: string
+	message: string
+	path: string[]
+} = {
+	phase: "idle",
+	progress: `0/0`,
+	path: [],
+	message: "",
+}
+app.get("/progress", async (req: Request, res: Response) => {
+	res.json(task)
+})
 // Generate images (count × 4 images per call)
 app.post("/generate", async (req: Request, res: Response) => {
 	try {
@@ -80,12 +94,12 @@ app.post("/generate", async (req: Request, res: Response) => {
 			await initializeGenerator()
 		}
 
-		const { content, model_name, ratio, resolution, imageNumber = 4 }: ImageGenerationOptions & { imageNumber?: number } = req.body
+		const { prompt, model_name, ratio, resolution, imageNumber = 4 }: ImageGenerationOptions & { imageNumber?: number } = req.body
 
-		if (!content || typeof content !== "string") {
+		if (!prompt || typeof prompt !== "string") {
 			return res.status(400).json({
 				error: "Invalid request",
-				message: "Content is required and must be a string",
+				message: "Prompt is required and must be a string",
 			})
 		}
 
@@ -104,30 +118,91 @@ app.post("/generate", async (req: Request, res: Response) => {
 		}
 
 		// Check login status first
-		if (!await generator.checkLogin()) {
+		if (!(await generator.checkLogin())) {
 			return res.status(401).json({
 				error: "Login required",
 				message: "Please login manually in the browser",
 			})
 		}
 
+		// Increase response timeout for long-running generation
+		req.setTimeout(600000) // 10 minutes
+		res.setTimeout(600000)
+
 		const callCount = Math.ceil(imageNumber / 4)
 		const allPaths: string[] = []
-		for (let i = 0; i < callCount; i++) {
-			const result = await generator.generateImage({ content, model_name, ratio, resolution })
-			if (typeof result === "string") {
-				return res.status(400).json({
-					error: "Failed to generate image",
-					message: result,
-				})
-			}
-			allPaths.push(...result)
+		task = {
+			phase: "prompting",
+			progress: `0/${imageNumber}`,
+			path: [],
+			message: `Starting generation for ${imageNumber} images (${callCount} API calls)...`,
 		}
+		for (let i = 0; i < callCount; i++) {
+			try {
+				const result = await generator.generateImage({
+					prompt,
+					model_name,
+					ratio,
+					resolution,
+					callback: (path?: string, phase?: typeof task.phase) => {
+						if (path) {
+							task.path = [...task.path, path]
+							task.progress = `${task.path.length}/${imageNumber}`
+						}
+						if (phase) {
+							task.phase = phase
+							switch (phase) {
+								case "prompting":
+									task.message = `Starting generation for ${imageNumber} images (${callCount} API calls)...`
+									break
+								case "generating":
+									task.message = `Generating images...`
+									break
+								case "downloading":
+									task.message = `Downloading images...`
+							}
+						}
+					},
+				})
+				if (typeof result === "string") {
+					console.error(`Batch ${i + 1} failed: ${result}`)
+					// Continue with partial results instead of failing completely
+					if (allPaths.length > 0) {
+						console.log(`Partial success: got ${allPaths.length} images so far`)
+						break
+					}
+					return res.status(400).json({
+						error: "Failed to generate image",
+						message: result,
+					})
+				}
+				allPaths.push(...result)
+				console.log(`Batch ${i + 1} completed, total images: ${allPaths.length}`)
+			} catch (error: any) {
+				console.error(`Error in batch ${i + 1}:`, error.message)
+				// If we have at least some images, return what we got
+				if (allPaths.length > 0) {
+					console.log(`Partial generation successful: got ${allPaths.length} images`)
+					break
+				}
+				throw error
+			}
+		}
+
+		if (allPaths.length === 0) {
+			return res.status(500).json({
+				error: "Failed to generate any images",
+				message: "Generation completed but no images were saved",
+			})
+		}
+		task.phase = "idle"
+		task.message = `Generated ${Math.min(allPaths.length, imageNumber)} images successfully`
 
 		res.json({
 			success: true,
 			imagePath: allPaths.slice(0, imageNumber).join(","),
-			message: `Generated ${imageNumber} images successfully`,
+			totalGenerated: allPaths.length,
+			message: `Generated ${Math.min(allPaths.length, imageNumber)} images successfully`,
 		})
 	} catch (error: any) {
 		console.error("Generate error:", error)

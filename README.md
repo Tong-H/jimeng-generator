@@ -9,7 +9,14 @@
 1. **OpenClaw**: 确保 OpenClaw 已经正常运行，并且能够加载技能。
 2. [**小红书 mcp**](https://github.com/xpzouying/xiaohongshu-mcp)，作为发布工具，还有一些发布工具是可以做全平台的也可以试试，除了小红书，抖音也能发图文
    1. 可以跟随[官方教程](https://github.com/xpzouying/xiaohongshu-mcp?tab=readme-ov-file#1-%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B)进行 1. 安装，2. 启动 mcp 服务, 3.登陆小红书账号
-   2. OpenClaw 中安装 [skill](https://clawhub.ai/borye/xiaohongshu-mcp)
+   2. 安装 skill
+
+    ``` bash
+      openclaw skills install xiaohongshu-mcp
+      # 如果遇到报错: ClawHub /api/v1/download failed (429): Rate limit exceeded
+      # 可能是没登陆，执行： npx clawhub login
+    ```
+
 3. 下载该工具
 
 
@@ -45,14 +52,14 @@
 [
   {
     "status": "pending",
-    "image_content": "赛博朋克未来城市，霓虹雨夜，街角机械猫",
+    "prompt": "赛博朋克未来城市，霓虹雨夜，街角机械猫",
     "image_number": 12,
     "image_ratio": "3:4",
     "image_resolution": "2k"
   },
   {
     "status": "pending",
-    "image_content": "春日樱花公园，少女撑伞，复古胶片风格",
+    "prompt": "春日樱花公园，少女撑伞，复古胶片风格",
     "image_number": 12,
     "image_ratio": "3:4"
   }
@@ -61,7 +68,7 @@
 
 **第二步：告诉 OpenClaw 设置每日定时任务**
 
-> "每天早上 10 点，从 tasks.json 中取一个 pending 任务，用即梦生成图片，写好文案，发布到小红书，完成后把该任务标记为 done。"
+> "设置一个定时任务，用即梦生成图片，写好文案，发布到小红书。每天早上 11 点和下午 5 点，从 tasks.json 中取一个 pending 任务，完成后把该任务标记为 done。"
 
 OpenClaw 会自动设置 cron job，此后每天 10 点无需任何干预，自动完成生成 → 发布 → 更新状态的全流程。
 
@@ -131,13 +138,14 @@ OpenClaw 会自动设置 cron job，此后每天 10 点无需任何干预，自�
 |------|------|------|
 | `/status` | GET | 检查服务是否就绪及登录状态 |
 | `/commonConfig` | GET | 获取可用模型、比例、分辨率列表 |
-| `/generate` | POST | 提交提示词，生成并下载 4 张图片，返回本地路径 |
+| `/progress` | GET | 查询当前生成进度（`phase`、`progress`、`message`、已下载的 `path` 列表） |
+| `/generate` | POST | 提交提示词，生成并下载图片，返回本地路径 |
 
 **`POST /generate` 请求参数：**
 
 | 参数 | 必填 | 说明 |
 |------|------|------|
-| `content` | 是 | 图片描述提示词 |
+| `prompt` | 是 | 图片描述提示词 |
 | `imageNumber` | 否 | 生成图片数量，默认 4，由于即梦一次生成 4 张，所以使用成 4 的倍数比较友好 |
 | `model_name` | 否 | 模型名称（如 `图片 5.0`）, 可通过 `/commonConfig` 接口获取 |
 | `ratio` | 否 | 宽高比（如 `16:9`、`1:1`、`3:4`） |
@@ -149,7 +157,7 @@ OpenClaw 会自动设置 cron job，此后每天 10 点无需任何干预，自�
 curl -X POST http://localhost:3009/generate \
   -H "Content-Type: application/json" \
   -d '{
-    "content": "赛博朋克未来城市，霓虹雨夜，街角机械猫",
-    "imageNumber": 12,
+    "prompt": "赛博朋克未来城市，霓虹雨夜，街角机械猫",
+    "imageNumber": 12
   }'
 ```
